@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -189,28 +189,28 @@
 
     <div class="card">
       <div class="card-header">
-        <div class="card-title">Warmtekosten Forecast (Airco vs. Eneco)</div>
+        <div class="card-title">Heating Cost Forecast (AC vs. District Heating)</div>
         <div id="forecast-meta" style="font-size:11px;color:var(--muted);"></div>
       </div>
       <div id="chart-container" class="chart-wrap"></div>
       <div class="legend">
-        <div class="legend-item"><span class="dot" style="background:rgba(16,185,129,0.35);"></span><span>Economisch DUAL-venster</span></div>
-        <div class="legend-item"><span class="dot" style="background:rgba(71,85,105,0.4);"></span><span>Niet economisch / buiten bereik</span></div>
-        <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span><span>Airco warmteprijs (€/kWh_th)</span></div>
-        <div class="legend-item"><span class="dot" style="background:#f97316;"></span><span>Eneco benchmark (€/kWh_th)</span></div>
+        <div class="legend-item"><span class="dot" style="background:rgba(16,185,129,0.35);"></span><span>Economical DUAL window</span></div>
+        <div class="legend-item"><span class="dot" style="background:rgba(71,85,105,0.4);"></span><span>Not economical / out of range</span></div>
+        <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span><span>AC heat cost (€/kWh_th)</span></div>
+        <div class="legend-item"><span class="dot" style="background:#f97316;"></span><span>District heating benchmark (€/kWh_th)</span></div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-header">
-        <div class="card-title">Kamers (Referentie &amp; Satellieten)</div>
+        <div class="card-title">Rooms (Reference &amp; Satellites)</div>
       </div>
       <div id="rooms-box"></div>
     </div>
 
     <div class="card">
       <div class="card-header">
-        <div class="card-title">Laatste 24 besluiten</div>
+        <div class="card-title">Last 24 Decisions</div>
       </div>
       <div id="history-box"></div>
     </div>
@@ -270,7 +270,7 @@
         if (d) {
           badges.appendChild(el("span", "badge " + d.mode, d.mode));
         } else {
-          badges.appendChild(el("span", "badge muted", "WACHT OP EVAL"));
+          badges.appendChild(el("span", "badge muted", "AWAITING EVAL"));
         }
         if (data.dry_run) {
           badges.appendChild(el("span", "badge shadow", "SHADOW MODE"));
@@ -280,7 +280,7 @@
             el(
               "span",
               "badge override-flag",
-              "OVERRIDE " + data.override.mode + " tot " + fmtTime(data.override.expires_utc)
+              "OVERRIDE " + data.override.mode + " until " + fmtTime(data.override.expires_utc)
             )
           );
         }
@@ -288,7 +288,7 @@
           badges.appendChild(el("span", "badge danger-flag", "STALE: VenusPilot"));
         }
         if (data.stale && data.stale.weather) {
-          badges.appendChild(el("span", "badge danger-flag", "STALE: Weer"));
+          badges.appendChild(el("span", "badge danger-flag", "STALE: Weather"));
         }
 
         // KPI Stats Strip (use latest decision, or live forecast slot 0 if no eval yet)
@@ -300,36 +300,36 @@
             : null;
         const econ = d && d.economics ? d.economics : liveSlot;
 
-        addStat(stats, "Actuele stand", d ? d.mode : "—", d && d.mode === "DUAL" ? "dual" : "");
-        addStat(stats, "AC doel", d ? fmtNum(d.ac_target_c, 1, " °C") : "—", "");
+        addStat(stats, "Current mode", d ? d.mode : "—", d && d.mode === "DUAL" ? "dual" : "");
+        addStat(stats, "AC target", d ? fmtNum(d.ac_target_c, 1, " °C") : "—", "");
         addStat(
           stats,
-          "Airco warmte",
+          "AC heat cost",
           econ ? "€ " + fmtNum(econ.p_heat_ac_eur_kwh, 3, "/kWh") : "—",
           "price"
         );
         addStat(
           stats,
-          "Eneco warmte",
+          "District heat",
           econ ? "€ " + fmtNum(econ.p_heat_eneco_eur_kwh, 3, "/kWh") : "—",
           "eneco"
         );
         addStat(
           stats,
-          "Besparing",
+          "Savings",
           econ ? fmtNum((econ.saving_pct || 0) * 100, 0, "%") : "—",
           econ && econ.saving_pct >= 0.15 ? "dual" : ""
         );
-        addStat(stats, "COP (praktijk)", econ ? fmtNum(econ.cop, 2, "") : "—", "");
+        addStat(stats, "COP (est.)", econ ? fmtNum(econ.cop, 2, "") : "—", "");
         addStat(
           stats,
-          "Stroomprijs",
+          "Electricity",
           econ ? "€ " + fmtNum(econ.buy_price_eur_kwh, 3, "/kWh") : "—",
           ""
         );
         addStat(
           stats,
-          "Buiten / RV",
+          "Outdoor / RH",
           econ ? fmtNum(econ.t_out_c, 1, " °C") + " · " + fmtNum(econ.rh_pct, 0, "%") : "—",
           ""
         );
@@ -339,16 +339,16 @@
         clear(strip);
         const left = el("div");
         if (d) {
-          left.appendChild(document.createTextNode("Reden: "));
+          left.appendChild(document.createTextNode("Reason: "));
           left.appendChild(el("strong", null, d.reason || d.reason_code));
           if (d.blocking_room) {
-            left.appendChild(document.createTextNode(" · Blokkerend: "));
+            left.appendChild(document.createTextNode(" · Blocking room: "));
             left.appendChild(el("strong", null, d.blocking_room));
           }
         } else {
           left.appendChild(
             document.createTextNode(
-              "Nog geen evaluatie ontvangen van thermostaatclient (POST /api/v1/evaluate)."
+              "No evaluation received yet from thermostat client (POST /api/v1/evaluate)."
             )
           );
         }
@@ -357,7 +357,7 @@
         const right = el("div");
         right.appendChild(
           document.createTextNode(
-            "Sinds: " + fmtTime(data.mode_since_utc) + " · Laatste eval: " + (d ? fmtTime(d.timestamp_utc) : "—")
+            "Since: " + fmtTime(data.mode_since_utc) + " · Last eval: " + (d ? fmtTime(d.timestamp_utc) : "—")
           )
         );
         strip.appendChild(right);
@@ -367,17 +367,25 @@
         clear(roomsBox);
         const rooms = Array.isArray(data.last_rooms) ? data.last_rooms : [];
         if (rooms.length === 0) {
-          roomsBox.appendChild(el("div", "empty", "Nog geen kamerdata ontvangen."));
+          roomsBox.appendChild(el("div", "empty", "No room data received yet."));
         } else {
           const grid = el("div", "rooms");
           for (const r of rooms) {
             const card = el("div", r.blocked ? "room blocked" : "room");
             const top = el("div", "room-top");
-            top.appendChild(el("span", null, r.name + (r.is_reference ? " (ref)" : "")));
-            const statusText = r.blocked ? "geblokkeerd" : (r.active ? "actief" : "inactief");
-            const badgeCls = r.blocked
-              ? "badge danger-flag"
-              : (r.active ? "badge DUAL" : "badge muted");
+            const suffix = r.is_reference ? " (ref)" : (r.has_ac ? " (AC)" : "");
+            top.appendChild(el("span", null, r.name + suffix));
+            let statusText;
+            let badgeCls;
+            if (!r.is_reference && r.has_ac) {
+              statusText = r.ac_mode === "AC_ONLY" ? "AC_ONLY" : "AC OFF";
+              badgeCls = r.ac_mode === "AC_ONLY" ? "badge DUAL" : "badge muted";
+            } else {
+              statusText = r.blocked ? "blocked" : (r.active ? "active" : "inactive");
+              badgeCls = r.blocked
+                ? "badge danger-flag"
+                : (r.active ? "badge DUAL" : "badge muted");
+            }
             top.appendChild(el("span", badgeCls, statusText));
             card.appendChild(top);
 
@@ -385,7 +393,7 @@
               el("div", "room-temp", fmtNum(r.temp_c, 1, " °C") + " / " + fmtNum(r.target_c, 1, " °C"))
             );
             const defText =
-              typeof r.deficit_c === "number" ? "Tekort: " + fmtNum(r.deficit_c, 1, " °C") : "Tekort: —";
+              typeof r.deficit_c === "number" ? "Deficit: " + fmtNum(r.deficit_c, 1, " °C") : "Deficit: —";
             card.appendChild(el("div", "room-meta", defText));
             grid.appendChild(card);
           }
@@ -397,12 +405,12 @@
         clear(histBox);
         const hist = Array.isArray(data.recent_decisions) ? data.recent_decisions : [];
         if (hist.length === 0) {
-          histBox.appendChild(el("div", "empty", "Nog geen besluiten gelogd."));
+          histBox.appendChild(el("div", "empty", "No decisions logged yet."));
         } else {
           const table = el("table");
           const thead = el("thead");
           const htr = el("tr");
-          for (const col of ["Tijd", "Stand", "Reason code", "Blokkerend", "Besparing"]) {
+          for (const col of ["Time", "Mode", "Reason code", "Blocking", "Savings"]) {
             htr.appendChild(el("th", null, col));
           }
           thead.appendChild(htr);
@@ -432,14 +440,14 @@
 
         const slots = forecast && Array.isArray(forecast.slots) ? forecast.slots : [];
         if (slots.length < 2) {
-          meta.textContent = "Geen VenusPilot-slots in cache";
-          container.appendChild(el("div", "empty", "Wacht op eerste VenusPilot- & Open-Meteo-poll."));
+          meta.textContent = "No VenusPilot slots cached";
+          container.appendChild(el("div", "empty", "Waiting for initial VenusPilot & Open-Meteo poll."));
           return;
         }
 
         const econCount = slots.filter(function (s) { return s.economical; }).length;
         meta.textContent =
-          slots.length + " kwartieren (" + Math.round((econCount / slots.length) * 100) + "% economisch)";
+          slots.length + " quarters (" + Math.round((econCount / slots.length) * 100) + "% economical)";
 
         const W = 900;
         const H = 220;
@@ -508,11 +516,11 @@
           tip.textContent =
             fmtTime(s.start_utc) +
             " | AC: €" + s.p_heat_ac_eur_kwh.toFixed(3) + "/kWh_th" +
-            " | Eneco: €" + enecoPrice.toFixed(3) +
+            " | District: €" + enecoPrice.toFixed(3) +
             " | Buy: €" + s.buy_price_eur_kwh.toFixed(3) +
             " | T_out: " + s.t_out_c.toFixed(1) + "°C" +
             " | COP: " + s.cop.toFixed(2) +
-            " | Besparing: " + Math.round(s.saving_pct * 100) + "%";
+            " | Savings: " + Math.round(s.saving_pct * 100) + "%";
           rect.appendChild(tip);
           svg.appendChild(rect);
 
