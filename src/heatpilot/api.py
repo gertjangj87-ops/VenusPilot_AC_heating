@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 
-from heatpilot.core.engine import evaluate, format_utc
+from heatpilot.core.engine import KWH_PER_GJ, calculate_cop, evaluate, format_utc
 from heatpilot.models import (
     EvaluateRequest,
     EvaluateResponse,
@@ -53,8 +53,63 @@ def _now_utc(request: Request) -> datetime:
 
 
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
 async def index() -> HTMLResponse:
     return HTMLResponse(content=STATIC_INDEX_PATH.read_text(encoding="utf-8"))
+
+
+@router.get("/api/v1/forecast")
+async def get_forecast(request: Request) -> dict[str, Any]:
+    """Return upcoming 15-minute AC heating economics forecast for the dashboard chart."""
+    now = _now_utc(request)
+    settings = request.app.state.settings
+    vp = request.app.state.venuspilot
+    weather_adapter = request.app.state.weather
+
+    heating = settings.heating
+    p_heat_eneco = settings.tariffs.eneco_eur_per_gj / KWH_PER_GJ
+    horizon_start = now - timedelta(minutes=15)
+    horizon_end = now + timedelta(hours=36)
+
+    slots_out: list[dict[str, Any]] = []
+    for raw_slot in vp.get_slots():
+        start_str = str(raw_slot["start_utc"])
+        normalized = start_str[:-1] + "+00:00" if start_str.endswith("Z") else start_str
+        slot_dt = datetime.fromisoformat(normalized).astimezone(timezone.utc)
+        if slot_dt < horizon_start or slot_dt > horizon_end:
+            continue
+
+        buy_price = float(raw_slot["buy_price_eur_kwh"])
+        w = weather_adapter.get_current_weather(slot_dt)
+        cop = calculate_cop(w.t_out_c, w.rh_pct, heating)
+        p_heat_ac = (buy_price + heating.ac_wear_buffer_eur_kwh) / cop
+        saving_pct = (p_heat_eneco - p_heat_ac) / p_heat_eneco
+
+        economical = (
+            heating.ac_min_outside_temp_c <= w.t_out_c <= heating.heating_season_max_c
+            and buy_price <= heating.max_buy_price_eur_kwh
+            and saving_pct >= heating.min_saving_pct
+        )
+        slots_out.append(
+            {
+                "start_utc": format_utc(slot_dt),
+                "buy_price_eur_kwh": round(buy_price, 3),
+                "t_out_c": round(w.t_out_c, 1),
+                "rh_pct": round(w.rh_pct, 1),
+                "cop": round(cop, 2),
+                "p_heat_ac_eur_kwh": round(p_heat_ac, 3),
+                "p_heat_eneco_eur_kwh": round(p_heat_eneco, 3),
+                "saving_pct": round(saving_pct, 2),
+                "economical": economical,
+            }
+        )
+
+    return {
+        "generated_utc": format_utc(now),
+        "p_heat_eneco_eur_kwh": round(p_heat_eneco, 3),
+        "min_saving_pct": heating.min_saving_pct,
+        "slots": slots_out,
+    }
 
 
 @router.get("/health")

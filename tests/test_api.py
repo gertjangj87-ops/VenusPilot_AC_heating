@@ -167,6 +167,13 @@ def test_endpoints_override_and_persistence_across_restart(tmp_path: Path) -> No
         assert ui.status_code == 200
         assert "innerHTML" not in ui.text
 
+        # GET /api/v1/forecast returns upcoming slots with economics
+        fc = client1.get("/api/v1/forecast")
+        assert fc.status_code == 200
+        fc_json = fc.json()
+        assert len(fc_json["slots"]) == 1
+        assert fc_json["slots"][0]["economical"] is True
+
         # First evaluate -> DUAL
         r1 = client1.post("/api/v1/evaluate", json=VALID_PAYLOAD, headers=headers)
         assert r1.status_code == 200

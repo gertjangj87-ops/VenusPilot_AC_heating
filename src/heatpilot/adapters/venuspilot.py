@@ -153,6 +153,10 @@ class VenusPilotAdapter:
     def is_stale(self, now_utc: datetime | None = None) -> bool:
         return self._find_slot(now_utc or datetime.now(timezone.utc)) is None
 
+    def get_slots(self) -> list[dict[str, Any]]:
+        """Return a shallow copy of cached schedule slots."""
+        return list(self._slots)
+
     def get_current_price(self, now_utc: datetime | None = None) -> UpstreamPrice:
         now = now_utc or datetime.now(timezone.utc)
         slot = self._find_slot(now)
