@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local secrets, runtime config, and persistent data (safe across git checkout/rollback)
+.env
+config/config.yaml
+data/
+
+# OS & editors
+.DS_Store
+.vscode/
+.idea/

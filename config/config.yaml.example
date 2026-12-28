@@ -1,0 +1,3 @@
+# Copy to config/config.yaml and customize (config/config.yaml is git-ignored)
+dry_run: true
+timezone: Europe/Amsterdam
