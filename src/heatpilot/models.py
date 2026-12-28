@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Mode = Literal["DUAL", "OFF"]
+SatelliteMode = Literal["AC_ONLY", "OFF"]
 OverrideMode = Literal["AUTO", "DUAL", "OFF"]
 
 
@@ -56,6 +57,7 @@ class SatelliteRoomInput(BaseModel):
     temp_c: float | None = None
     target_c: float | None = None
     active: bool | None = None
+    has_ac: bool = False
 
     @field_validator("name")
     @classmethod
@@ -96,6 +98,18 @@ class StaleStatus(BaseModel):
     weather: bool
 
 
+class SatelliteDecision(BaseModel):
+    name: str
+    mode: SatelliteMode
+    raw_mode: SatelliteMode
+    dwell_held: bool
+    reason_code: str
+    reason: str
+    ac_enabled: bool
+    ac_target_c: float | None
+    ac_fan_mode: str
+
+
 class EvaluateResponse(BaseModel):
     timestamp_utc: str
     dry_run: bool
@@ -111,6 +125,7 @@ class EvaluateResponse(BaseModel):
     blocking_room: str | None
     economics: EconomicsResponse
     stale: StaleStatus
+    satellite_decisions: list[SatelliteDecision] = Field(default_factory=list)
 
 
 class OverrideRequest(BaseModel):
@@ -135,16 +150,24 @@ class OverrideState(BaseModel):
     expires_utc: datetime
 
 
+class SatelliteEngineState(BaseModel):
+    prev_mode: SatelliteMode | None = None
+    mode_since_utc: datetime | None = None
+
+
 class EngineState(BaseModel):
     prev_mode: Mode | None = None
     mode_since_utc: datetime | None = None
     prev_blocking_rooms: list[str] = Field(default_factory=list)
     override: OverrideState | None = None
+    satellite_states: dict[str, SatelliteEngineState] = Field(default_factory=dict)
 
 
 class RoomSnapshot(BaseModel):
     name: str
     is_reference: bool = False
+    has_ac: bool = False
+    ac_mode: SatelliteMode | None = None
     active: bool
     temp_c: float | None
     target_c: float | None

@@ -373,11 +373,19 @@
           for (const r of rooms) {
             const card = el("div", r.blocked ? "room blocked" : "room");
             const top = el("div", "room-top");
-            top.appendChild(el("span", null, r.name + (r.is_reference ? " (ref)" : "")));
-            const statusText = r.blocked ? "blocked" : (r.active ? "active" : "inactive");
-            const badgeCls = r.blocked
-              ? "badge danger-flag"
-              : (r.active ? "badge DUAL" : "badge muted");
+            const suffix = r.is_reference ? " (ref)" : (r.has_ac ? " (AC)" : "");
+            top.appendChild(el("span", null, r.name + suffix));
+            let statusText;
+            let badgeCls;
+            if (!r.is_reference && r.has_ac) {
+              statusText = r.ac_mode === "AC_ONLY" ? "AC_ONLY" : "AC OFF";
+              badgeCls = r.ac_mode === "AC_ONLY" ? "badge DUAL" : "badge muted";
+            } else {
+              statusText = r.blocked ? "blocked" : (r.active ? "active" : "inactive");
+              badgeCls = r.blocked
+                ? "badge danger-flag"
+                : (r.active ? "badge DUAL" : "badge muted");
+            }
             top.appendChild(el("span", badgeCls, statusText));
             card.appendChild(top);
 

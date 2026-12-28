@@ -14,6 +14,10 @@ from heatpilot.models import (
     EvaluateResponse,
     Mode,
     RoomSnapshot,
+    SatelliteDecision,
+    SatelliteEngineState,
+    SatelliteMode,
+    SatelliteRoomInput,
     StaleStatus,
     UpstreamPrice,
     UpstreamWeather,
@@ -65,6 +69,160 @@ def calculate_cop(t_out_c: float, rh_pct: float, heating: HeatingConfig) -> floa
     return max(COP_FLOOR, cop)
 
 
+def _is_room_active(room: SatelliteRoomInput, heating: HeatingConfig) -> bool:
+    if room.active is False:
+        return False
+    if room.active is None:
+        return room.target_c is not None and room.target_c > heating.min_active_target_c
+    return not (room.target_c is not None and room.target_c <= heating.min_active_target_c)
+
+
+def _evaluate_ac_satellite(
+    room: SatelliteRoomInput,
+    is_active: bool,
+    normalized_home: str,
+    heating: HeatingConfig,
+    price: UpstreamPrice,
+    weather: UpstreamWeather,
+    saving_pct: float,
+    active_override: Mode | None,
+    override_remaining_min: int | None,
+    prev_state: SatelliteEngineState,
+    now_utc: datetime,
+) -> tuple[SatelliteDecision, SatelliteEngineState]:
+    sat_prev = prev_state.prev_mode
+
+    if active_override is not None:
+        sat_raw_mode: SatelliteMode = "AC_ONLY" if active_override == "DUAL" else "OFF"
+        sat_mode: SatelliteMode = sat_raw_mode
+        sat_dwell_held = False
+        sat_reason_code = "manual_override"
+        sat_reason = (
+            f"Manual override to {sat_mode} active ({override_remaining_min} min remaining)"
+        )
+    else:
+        if normalized_home not in heating.awake_states:
+            sat_raw_mode = "OFF"
+            raw_code = "home_not_awake"
+            raw_reason = "Home state is not awake"
+        elif weather.t_out_c > heating.heating_season_max_c:
+            sat_raw_mode = "OFF"
+            raw_code = "outside_too_warm"
+            raw_reason = (
+                f"Outdoor temperature ({weather.t_out_c:.1f} °C) above heating limit "
+                f"({heating.heating_season_max_c:.1f} °C)"
+            )
+        elif weather.t_out_c < heating.ac_min_outside_temp_c:
+            sat_raw_mode = "OFF"
+            raw_code = "frost_cutoff"
+            raw_reason = (
+                f"Outdoor temperature ({weather.t_out_c:.1f} °C) below AC frost cutoff "
+                f"({heating.ac_min_outside_temp_c:.1f} °C)"
+            )
+        elif price.buy_price_eur_kwh > heating.max_buy_price_eur_kwh:
+            sat_raw_mode = "OFF"
+            raw_code = "price_too_high"
+            raw_reason = (
+                f"Electricity price (€ {price.buy_price_eur_kwh:.3f}/kWh) above maximum "
+                f"(€ {heating.max_buy_price_eur_kwh:.2f}/kWh)"
+            )
+        elif saving_pct < heating.min_saving_pct:
+            sat_raw_mode = "OFF"
+            raw_code = "not_economical"
+            raw_reason = (
+                f"Savings ({saving_pct * 100:.0f}%) below minimum threshold "
+                f"({heating.min_saving_pct * 100:.0f}%)"
+            )
+        elif not is_active:
+            sat_raw_mode = "OFF"
+            raw_code = "room_inactive"
+            raw_reason = f"{room.name} is inactive"
+        elif room.temp_c is None or room.target_c is None:
+            sat_raw_mode = "OFF"
+            raw_code = "sensor_missing"
+            raw_reason = f"{room.name} is missing temperature or target reading"
+        elif sat_prev in (None, "OFF") and (
+            room.temp_c >= room.target_c - heating.start_demand_hysteresis_c
+        ):
+            sat_raw_mode = "OFF"
+            raw_code = "no_demand"
+            raw_reason = (
+                f"{room.name} ({room.temp_c:.1f} °C) already at target "
+                f"(target {room.target_c:.1f} °C)"
+            )
+        elif sat_prev == "AC_ONLY" and (
+            room.temp_c >= room.target_c + heating.stop_demand_hysteresis_c
+        ):
+            sat_raw_mode = "OFF"
+            raw_code = "target_reached"
+            raw_reason = (
+                f"{room.name} ({room.temp_c:.1f} °C) reached target temperature "
+                f"({room.target_c:.1f} °C)"
+            )
+        else:
+            sat_raw_mode = "AC_ONLY"
+            raw_code = "ac_only_economical"
+            raw_reason = (
+                f"AC is {saving_pct * 100:.0f}% cheaper than district heating; room below target"
+            )
+
+        if sat_prev is None or sat_raw_mode == sat_prev:
+            sat_mode = sat_raw_mode
+            sat_dwell_held = False
+            sat_reason_code = raw_code
+            sat_reason = raw_reason
+        else:
+            min_dwell = (
+                heating.min_dwell_dual_minutes
+                if sat_prev == "AC_ONLY"
+                else heating.min_dwell_off_minutes
+            )
+            elapsed_min = (
+                math.inf
+                if prev_state.mode_since_utc is None
+                else (now_utc - prev_state.mode_since_utc).total_seconds() / 60.0
+            )
+            bypass = raw_code in (
+                "home_not_awake",
+                "frost_cutoff",
+                "sensor_missing",
+                "room_inactive",
+            )
+            if elapsed_min < min_dwell and not bypass:
+                sat_mode = sat_prev
+                sat_dwell_held = True
+                sat_reason_code = "dwell_time_hold"
+                remaining = max(1, math.ceil(min_dwell - elapsed_min))
+                sat_reason = (
+                    f"Holding {sat_prev} mode for minimum dwell time "
+                    f"({remaining} min remaining; requested: {sat_raw_mode})"
+                )
+            else:
+                sat_mode = sat_raw_mode
+                sat_dwell_held = False
+                sat_reason_code = raw_code
+                sat_reason = raw_reason
+
+    new_since = (
+        now_utc
+        if (sat_prev is None or sat_mode != sat_prev or prev_state.mode_since_utc is None)
+        else prev_state.mode_since_utc
+    )
+    new_sat_state = SatelliteEngineState(prev_mode=sat_mode, mode_since_utc=new_since)
+    decision = SatelliteDecision(
+        name=room.name,
+        mode=sat_mode,
+        raw_mode=sat_raw_mode,
+        dwell_held=sat_dwell_held,
+        reason_code=sat_reason_code,
+        reason=sat_reason,
+        ac_enabled=(sat_mode == "AC_ONLY"),
+        ac_target_c=round(room.target_c, 1) if room.target_c is not None else None,
+        ac_fan_mode=heating.ac_fan_mode,
+    )
+    return decision, new_sat_state
+
+
 def evaluate(
     request: EvaluateRequest,
     settings: Settings,
@@ -101,16 +259,29 @@ def evaluate(
         saving_pct=round(saving_pct, 2),
     )
 
-    # Step 2: Satellite room guard (always evaluated for state/logging)
+    # Step 2: Satellite room guard (radiator-only satellites) & AC-only satellites
     prev_blocking_set = set(state.prev_blocking_rooms)
     current_blockers: list[BlockerInfo] = []
     recover_threshold = heating.max_deficit_c - heating.recovery_hysteresis_c
+    normalized_home = request.home_state.strip().lower()
+
+    active_override = (
+        state.override
+        if state.override is not None and state.override.expires_utc > now_utc
+        else None
+    )
+    override_remaining_min = (
+        max(1, math.ceil((active_override.expires_utc - now_utc).total_seconds() / 60.0))
+        if active_override is not None
+        else None
+    )
 
     ref = request.reference_room
     room_snapshots: list[RoomSnapshot] = [
         RoomSnapshot(
             name=ref.name,
             is_reference=True,
+            has_ac=True,
             active=True,
             temp_c=round(ref.temp_c, 2),
             target_c=round(ref.target_c, 2),
@@ -119,22 +290,37 @@ def evaluate(
         )
     ]
 
+    satellite_decisions: list[SatelliteDecision] = []
+    new_satellite_states: dict[str, SatelliteEngineState] = dict(state.satellite_states)
+
     for room in request.satellite_rooms:
-        if room.active is False:
-            is_active = False
-        elif room.active is None:
-            is_active = room.target_c is not None and room.target_c > heating.min_active_target_c
-        else:
-            is_active = not (
-                room.target_c is not None and room.target_c <= heating.min_active_target_c
-            )
+        is_active = _is_room_active(room, heating)
 
         blocked = False
+        ac_mode: SatelliteMode | None = None
         deficit_val: float | None = None
         if room.temp_c is not None and room.target_c is not None:
             deficit_val = round(room.target_c - room.temp_c, 2)
 
-        if is_active:
+        if room.has_ac:
+            prev_sat_state = state.satellite_states.get(room.name, SatelliteEngineState())
+            sat_decision, new_sat_state = _evaluate_ac_satellite(
+                room=room,
+                is_active=is_active,
+                normalized_home=normalized_home,
+                heating=heating,
+                price=price,
+                weather=weather,
+                saving_pct=saving_pct,
+                active_override=active_override.mode if active_override else None,
+                override_remaining_min=override_remaining_min,
+                prev_state=prev_sat_state,
+                now_utc=now_utc,
+            )
+            satellite_decisions.append(sat_decision)
+            new_satellite_states[room.name] = new_sat_state
+            ac_mode = sat_decision.mode
+        elif is_active:
             if room.temp_c is None or room.target_c is None:
                 blocked = True
                 current_blockers.append(
@@ -171,6 +357,8 @@ def evaluate(
             RoomSnapshot(
                 name=room.name,
                 is_reference=False,
+                has_ac=room.has_ac,
+                ac_mode=ac_mode,
                 active=is_active,
                 temp_c=round(room.temp_c, 2) if room.temp_c is not None else None,
                 target_c=round(room.target_c, 2) if room.target_c is not None else None,
@@ -185,25 +373,15 @@ def evaluate(
         primary_blocker = min(current_blockers, key=lambda b: (-b.deficit, b.name))
 
     # Step 3: Check active manual override
-    active_override = (
-        state.override
-        if state.override is not None and state.override.expires_utc > now_utc
-        else None
-    )
-
     blocking_room: str | None = None
     if active_override is not None:
         raw_mode: Mode = active_override.mode
         mode: Mode = active_override.mode
         dwell_held = False
         reason_code = "manual_override"
-        remaining_min = max(
-            1, math.ceil((active_override.expires_utc - now_utc).total_seconds() / 60.0)
-        )
-        reason = f"Manual override to {mode} active ({remaining_min} min remaining)"
+        reason = f"Manual override to {mode} active ({override_remaining_min} min remaining)"
     else:
         # Step 4: Determine raw_mode (first match wins)
-        normalized_home = request.home_state.strip().lower()
         prev_mode = state.prev_mode
 
         if normalized_home not in heating.awake_states:
@@ -341,6 +519,7 @@ def evaluate(
         mode_since_utc=new_mode_since,
         prev_blocking_rooms=new_blocking_rooms,
         override=active_override,
+        satellite_states=new_satellite_states,
     )
 
     ac_target_c = round(ref.target_c + heating.ac_target_offset_c, 1)
@@ -359,5 +538,6 @@ def evaluate(
         blocking_room=blocking_room,
         economics=economics,
         stale=StaleStatus(venuspilot=price.stale, weather=weather.stale),
+        satellite_decisions=satellite_decisions,
     )
     return response, new_state, room_snapshots
