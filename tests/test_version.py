@@ -1,4 +1,4 @@
-"""Tests verifying version consistency and CLI --version output."""
+"""Tests verifying version consistency, CLI --version, and example config validity."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from venuspilot_ac_heating import __version__
+from heatpilot import __version__
+from heatpilot.config import load_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,9 +31,16 @@ def test_version_matches_pyproject() -> None:
 
 def test_cli_version_flag() -> None:
     result = subprocess.run(
-        [sys.executable, "-m", "venuspilot_ac_heating.cli", "--version"],
+        [sys.executable, "-m", "heatpilot.cli", "--version"],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert result.stdout.strip() == f"venuspilot-ac-heating {__version__}"
+    assert result.stdout.strip() == f"heatpilot {__version__}"
+
+
+def test_example_config_validates() -> None:
+    cfg = load_settings(ROOT / "config" / "config.yaml.example")
+    assert cfg.app.dry_run is True
+    assert cfg.app.port == 8090
+    assert cfg.tariffs.eneco_eur_per_gj == 59.31

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HeatPilot-lite</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.16);
+      --blue: #60a5fa;
+      --blue-bg: rgba(96, 165, 250, 0.16);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.18);
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.18);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .title { font-size: 18px; font-weight: 700; margin: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+    }
+    .badge-dual { background: var(--green-bg); color: var(--green); border: 1px solid rgba(34,197,94,0.4); }
+    .badge-off { background: var(--blue-bg); color: var(--blue); border: 1px solid rgba(96,165,250,0.35); }
+    .badge-shadow { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(245,158,11,0.45); }
+    .badge-warn { background: var(--red-bg); color: var(--red); border: 1px solid rgba(248,113,113,0.45); }
+    .badge-muted { background: rgba(148,163,184,0.14); color: var(--muted); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+    }
+    .card h2 { margin: 0 0 8px 0; font-size: 13px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+    .mode-big { font-size: 28px; font-weight: 800; letter-spacing: 0.03em; margin-bottom: 4px; }
+    .mode-dual { color: var(--green); }
+    .mode-off { color: var(--blue); }
+    .reason { color: var(--text); margin: 4px 0; }
+    .meta { color: var(--muted); font-size: 12px; }
+    .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kv { background: rgba(15,23,42,0.45); padding: 8px 10px; border-radius: 6px; }
+    .kv-label { font-size: 11px; color: var(--muted); }
+    .kv-val { font-size: 15px; font-weight: 600; }
+    .rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+    .room {
+      background: rgba(15,23,42,0.45); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    }
+    .room.blocked { border-color: var(--red); }
+    .room-name { font-weight: 600; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .empty { color: var(--muted); padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1 class="title">HeatPilot-lite</h1>
+      <div id="top-badges" class="badges"></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Actueel besluit</h2>
+        <div id="decision-box"></div>
+      </div>
+      <div class="card">
+        <h2>Economie &amp; Weer</h2>
+        <div id="econ-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Kamers</h2>
+      <div id="rooms-box"></div>
+    </div>
+
+    <div class="card">
+      <h2>Laatste 24 besluiten</h2>
+      <div id="history-box"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const POLL_MS = 30000;
+      let timerId = null;
+
+      function clear(el) {
+        while (el.firstChild) {
+          el.removeChild(el.firstChild);
+        }
+      }
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function fmtNum(val, decimals, suffix) {
+        if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+        return val.toFixed(decimals) + (suffix || "");
+      }
+
+      function fmtTime(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+
+      function renderStatus(data) {
+        const badges = document.getElementById("top-badges");
+        clear(badges);
+
+        if (data.dry_run) {
+          badges.appendChild(el("span", "badge badge-shadow", "SHADOW MODE"));
+        }
+        if (data.override && data.override.active) {
+          badges.appendChild(
+            el(
+              "span",
+              "badge badge-warn",
+              "OVERRIDE: " + data.override.mode + " tot " + fmtTime(data.override.expires_utc)
+            )
+          );
+        }
+        if (data.stale && data.stale.venuspilot) {
+          badges.appendChild(el("span", "badge badge-warn", "STALE: VenusPilot"));
+        }
+        if (data.stale && data.stale.weather) {
+          badges.appendChild(el("span", "badge badge-warn", "STALE: Weer"));
+        }
+
+        const decBox = document.getElementById("decision-box");
+        clear(decBox);
+        const econBox = document.getElementById("econ-box");
+        clear(econBox);
+        const roomsBox = document.getElementById("rooms-box");
+        clear(roomsBox);
+        const histBox = document.getElementById("history-box");
+        clear(histBox);
+
+        const d = data.last_decision;
+        if (!d) {
+          decBox.appendChild(el("div", "empty", "Nog geen evaluatie ontvangen."));
+          econBox.appendChild(el("div", "empty", "Wacht op eerste POST /api/v1/evaluate."));
+        } else {
+          const modeCls = d.mode === "DUAL" ? "mode-big mode-dual" : "mode-big mode-off";
+          decBox.appendChild(el("div", modeCls, d.mode));
+          decBox.appendChild(el("div", "reason", d.reason || d.reason_code));
+
+          const details = [
+            "Code: " + d.reason_code,
+            "AC doel: " + fmtNum(d.ac_target_c, 1, " °C") + " (" + d.ac_fan_mode + ")",
+            "Sinds: " + fmtTime(data.mode_since_utc),
+            "Laatste eval: " + fmtTime(d.timestamp_utc)
+          ];
+          if (d.blocking_room) {
+            details.push("Geblokkeerd door: " + d.blocking_room);
+          }
+          decBox.appendChild(el("div", "meta", details.join(" · ")));
+
+          const econ = d.economics || {};
+          const kvGrid = el("div", "kv-grid");
+          const items = [
+            ["Airco warmteprijs", "€ " + fmtNum(econ.p_heat_ac_eur_kwh, 3, "/kWh")],
+            ["Eneco warmteprijs", "€ " + fmtNum(econ.p_heat_eneco_eur_kwh, 3, "/kWh")],
+            ["Besparing", fmtNum((econ.saving_pct || 0) * 100, 0, "%")],
+            ["COP (praktijk)", fmtNum(econ.cop, 2, "")],
+            ["Stroomprijs (buy)", "€ " + fmtNum(econ.buy_price_eur_kwh, 3, "/kWh")],
+            ["Buiten / RV", fmtNum(econ.t_out_c, 1, " °C") + " / " + fmtNum(econ.rh_pct, 0, "%")]
+          ];
+          for (const [label, val] of items) {
+            const kv = el("div", "kv");
+            kv.appendChild(el("div", "kv-label", label));
+            kv.appendChild(el("div", "kv-val", val));
+            kvGrid.appendChild(kv);
+          }
+          econBox.appendChild(kvGrid);
+        }
+
+        const rooms = Array.isArray(data.last_rooms) ? data.last_rooms : [];
+        if (rooms.length === 0) {
+          roomsBox.appendChild(el("div", "empty", "Nog geen kamerdata beschikbaar."));
+        } else {
+          const grid = el("div", "rooms");
+          for (const r of rooms) {
+            const card = el("div", r.blocked ? "room blocked" : "room");
+            const header = el("div", "room-name");
+            header.appendChild(el("span", null, r.name + (r.is_reference ? " (ref)" : "")));
+            const statusText = r.blocked ? "geblokkeerd" : (r.active ? "actief" : "inactief");
+            const statusCls = r.blocked ? "badge badge-warn" : (r.active ? "badge badge-dual" : "badge badge-muted");
+            header.appendChild(el("span", statusCls, statusText));
+            card.appendChild(header);
+
+            const tempStr = fmtNum(r.temp_c, 1, " °C") + " / " + fmtNum(r.target_c, 1, " °C");
+            card.appendChild(el("div", null, tempStr));
+            const defStr = typeof r.deficit_c === "number" ? "Tekort: " + fmtNum(r.deficit_c, 1, " °C") : "Tekort: —";
+            card.appendChild(el("div", "meta", defStr));
+            grid.appendChild(card);
+          }
+          roomsBox.appendChild(grid);
+        }
+
+        const hist = Array.isArray(data.recent_decisions) ? data.recent_decisions : [];
+        if (hist.length === 0) {
+          histBox.appendChild(el("div", "empty", "Nog geen historie beschikbaar."));
+        } else {
+          const table = el("table");
+          const thead = el("thead");
+          const htr = el("tr");
+          for (const col of ["Tijd", "Mode", "Reason code", "Blokkerend", "Besparing"]) {
+            htr.appendChild(el("th", null, col));
+          }
+          thead.appendChild(htr);
+          table.appendChild(thead);
+
+          const tbody = el("tbody");
+          for (const row of hist) {
+            const tr = el("tr");
+            tr.appendChild(el("td", null, fmtTime(row.timestamp_utc)));
+            const mTd = el("td");
+            mTd.appendChild(
+              el("span", row.mode === "DUAL" ? "badge badge-dual" : "badge badge-off", row.mode)
+            );
+            tr.appendChild(mTd);
+            tr.appendChild(el("td", null, row.reason_code));
+            tr.appendChild(el("td", null, row.blocking_room || "—"));
+            tr.appendChild(el("td", null, fmtNum((row.saving_pct || 0) * 100, 0, "%")));
+            tbody.appendChild(tr);
+          }
+          table.appendChild(tbody);
+          histBox.appendChild(table);
+        }
+      }
+
+      async function fetchStatus() {
+        if (document.hidden) return;
+        try {
+          const resp = await fetch("/api/v1/status", { cache: "no-store" });
+          if (!resp.ok) return;
+          const data = await resp.json();
+          renderStatus(data);
+        } catch (_err) {
+          // Keep last rendered state on transient network errors
+        }
+      }
+
+      function startPolling() {
+        stopPolling();
+        fetchStatus();
+        timerId = window.setInterval(fetchStatus, POLL_MS);
+      }
+
+      function stopPolling() {
+        if (timerId !== null) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          stopPolling();
+        } else {
+          startPolling();
+        }
+      });
+
+      startPolling();
+    })();
+  </script>
+</body>
+</html>

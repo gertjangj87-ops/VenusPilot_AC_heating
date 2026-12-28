@@ -1,6 +1,6 @@
-# Contributing to VenusPilot AC Heating
+# Contributing to HeatPilot-lite
 
-Thank you for contributing! This project controls 24/7 home AC heating locally, so changes follow a simple, disciplined workflow to keep `main` always deployable.
+Thank you for contributing! This project controls 24/7 home AC heating decisions locally, so changes follow a simple, disciplined workflow to keep `main` always deployable.
 
 ## Workflow Summary
 
@@ -14,7 +14,7 @@ Thank you for contributing! This project controls 24/7 home AC heating locally, 
    .venv/bin/ruff check src tests
    PYTHONPATH=src .venv/bin/pytest -v
    ```
-4. Keep commit subject lines concise, English, and imperative (50–72 characters), e.g. `feat: add AC setpoint schedule` or `fix: handle offline unit retry`.
+4. Keep commit subject lines concise, English, and imperative (50–72 characters), e.g. `feat: add satellite recovery hysteresis` or `fix: sanitize NaN floats in validation errors`.
 5. Ensure GitHub Actions CI passes before merging.
 
 For the full branching model, Release Candidate lifecycle, hotfix procedure, and Docker deployment steps, see [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md).
