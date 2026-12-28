@@ -18,6 +18,7 @@ VALID_PAYLOAD = {
     "satellite_rooms": [
         {"name": "Kantoor 1", "temp_c": 19.8, "target_c": 20.0, "active": True},
         {"name": "Badkamer", "temp_c": 18.0, "target_c": 16.0, "active": False},
+        {"name": "Kantoor 2", "temp_c": 18.5, "target_c": 20.5, "active": True, "has_ac": True},
     ],
 }
 
@@ -174,13 +175,17 @@ def test_endpoints_override_and_persistence_across_restart(tmp_path: Path) -> No
         assert len(fc_json["slots"]) == 1
         assert fc_json["slots"][0]["economical"] is True
 
-        # First evaluate -> DUAL
+        # First evaluate -> DUAL for reference room + AC_ONLY for Kantoor 2
         r1 = client1.post("/api/v1/evaluate", json=VALID_PAYLOAD, headers=headers)
         assert r1.status_code == 200
         d1 = r1.json()
         assert d1["mode"] == "DUAL"
         assert d1["ac_enabled"] is True
         assert d1["dry_run"] is True
+        assert len(d1["satellite_decisions"]) == 1
+        assert d1["satellite_decisions"][0]["name"] == "Kantoor 2"
+        assert d1["satellite_decisions"][0]["mode"] == "AC_ONLY"
+        assert d1["satellite_decisions"][0]["ac_target_c"] == 20.5
 
         # /api/v1/decision now returns 200
         dec = client1.get("/api/v1/decision")

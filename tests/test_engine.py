@@ -431,3 +431,97 @@ def test_open_meteo_linear_interpolation() -> None:
     assert w.stale is False
     assert w.t_out_c == pytest.approx(5.0)
     assert w.rh_pct == pytest.approx(85.0)
+
+
+# --- AC-equipped satellite rooms (has_ac=True -> AC_ONLY) ---
+
+
+def test_ac_satellite_never_blocks_reference_and_heats_ac_only() -> None:
+    settings = Settings()
+    # Large deficit (2.0 C) on has_ac=True room must NOT block reference DUAL
+    sats = [
+        SatelliteRoomInput(
+            name="Office 2", temp_c=18.5, target_c=20.5, active=True, has_ac=True
+        ),
+        SatelliteRoomInput(
+            name="Office 1", temp_c=19.8, target_c=20.0, active=True, has_ac=False
+        ),
+    ]
+    resp, state, snapshots = evaluate(
+        _req(satellites=sats), settings, _price(0.25), _weather(6.2, 80.0), EngineState(), T0
+    )
+    assert resp.mode == "DUAL"
+    assert resp.blocking_room is None
+    assert state.prev_blocking_rooms == []
+
+    # Only has_ac=True room appears in satellite_decisions, with full target (no -1.0 offset)
+    assert len(resp.satellite_decisions) == 1
+    sd = resp.satellite_decisions[0]
+    assert sd.name == "Office 2"
+    assert sd.mode == "AC_ONLY"
+    assert sd.reason_code == "ac_only_economical"
+    assert sd.ac_enabled is True
+    assert sd.ac_target_c == pytest.approx(20.5)
+    assert state.satellite_states["Office 2"].prev_mode == "AC_ONLY"
+
+    office2_snap = next(s for s in snapshots if s.name == "Office 2")
+    assert office2_snap.has_ac is True
+    assert office2_snap.ac_mode == "AC_ONLY"
+    assert office2_snap.blocked is False
+
+
+def test_ac_satellite_off_conditions_and_dwell_time() -> None:
+    settings = Settings()
+    sat_cold = SatelliteRoomInput(
+        name="Office 2", temp_c=18.5, target_c=20.5, active=True, has_ac=True
+    )
+    # Turn ON at T0
+    resp0, state0, _ = evaluate(
+        _req(satellites=[sat_cold]), settings, _price(0.25), _weather(6.2, 80.0), EngineState(), T0
+    )
+    assert resp0.satellite_decisions[0].mode == "AC_ONLY"
+
+    # Reaches target at T0 + 10 min (< 30 min dwell) -> held in AC_ONLY
+    sat_warm = SatelliteRoomInput(
+        name="Office 2", temp_c=20.6, target_c=20.5, active=True, has_ac=True
+    )
+    resp1, state1, _ = evaluate(
+        _req(satellites=[sat_warm]),
+        settings,
+        _price(0.25),
+        _weather(6.2, 80.0),
+        state0,
+        T0 + timedelta(minutes=10),
+    )
+    sd1 = resp1.satellite_decisions[0]
+    assert sd1.mode == "AC_ONLY"
+    assert sd1.raw_mode == "OFF"
+    assert sd1.dwell_held is True
+    assert sd1.reason_code == "dwell_time_hold"
+
+    # Inactive room bypasses dwell immediately
+    sat_inactive = SatelliteRoomInput(
+        name="Office 2", temp_c=18.5, target_c=16.0, active=False, has_ac=True
+    )
+    resp2, _, _ = evaluate(
+        _req(satellites=[sat_inactive]),
+        settings,
+        _price(0.25),
+        _weather(6.2, 80.0),
+        state1,
+        T0 + timedelta(minutes=12),
+    )
+    assert resp2.satellite_decisions[0].mode == "OFF"
+    assert resp2.satellite_decisions[0].reason_code == "room_inactive"
+
+    # Not economical -> OFF (when starting from None)
+    resp3, _, _ = evaluate(
+        _req(satellites=[sat_cold]),
+        settings,
+        _price(0.48),
+        _weather(-5.0, 70.0),
+        EngineState(),
+        T0,
+    )
+    assert resp3.satellite_decisions[0].mode == "OFF"
+    assert resp3.satellite_decisions[0].reason_code == "not_economical"

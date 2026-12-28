@@ -23,7 +23,8 @@ External Thermostat Client   ◄──(POST /api/v1/evaluate)──────�
 - **Pure, deterministic decision engine** (`src/heatpilot/core/engine.py`) with zero I/O:
   - Piecewise-linear **COP curve** with clamping, defrost penalty (`-2..5 °C` & `RH >= 85%`), and `1.5` floor.
   - Compares effective AC thermal cost against the configured district heating tariff (`eneco_eur_per_gj / 277.7778`).
-  - **Satellite-room guard** with recovery hysteresis and fail-safe blocking when an active satellite room is missing sensor data.
+  - **Satellite-room guard** with recovery hysteresis and fail-safe blocking when an active radiator-only satellite room (`has_ac: false`) is missing sensor data.
+  - **AC-equipped satellite rooms (`has_ac: true`)** never block the reference room and receive independent `AC_ONLY` / `OFF` decisions in `satellite_decisions` (targeting full `target_c` without the `-1.0 °C` `DUAL` offset, with per-room demand hysteresis and dwell time).
   - **Anti-short-cycling dwell time** (`30 min` in `DUAL`, `15 min` in `OFF`) with immediate emergency bypasses (`home_not_awake`, `frost_cutoff`, deep satellite deficit, missing satellite sensor).
   - **Manual override** (`DUAL`, `OFF`, or `AUTO`) persisted across container restarts.
 - **Resilient upstream caching:** VenusPilot 15-minute tariffs (`price_buy_eur`) and Open-Meteo 48-hour forecasts are cached in SQLite (`runtime_state`) so the service continues operating smoothly across brief upstream outages or restarts, with explicit fallback values and `stale` flags when caches expire.
@@ -87,8 +88,8 @@ curl -sS -X POST http://127.0.0.1:8090/api/v1/evaluate \
     "home_state": "awake",
     "reference_room": { "name": "Living Room", "temp_c": 19.6, "target_c": 20.5 },
     "satellite_rooms": [
-      { "name": "Office 1", "temp_c": 19.8, "target_c": 20.0, "active": true },
-      { "name": "Bathroom", "temp_c": 18.0, "target_c": 16.0, "active": false }
+      { "name": "Office 1", "temp_c": 19.8, "target_c": 20.0, "active": true, "has_ac": false },
+      { "name": "Office 2", "temp_c": 18.5, "target_c": 20.5, "active": true, "has_ac": true }
     ]
   }'
 ```
