@@ -1,15 +1,15 @@
 app:
-  dry_run: true                      # Altijd in Shadow Mode starten (enige waarheid voor dry_run)
+  dry_run: true                      # Start in Shadow Mode (single source of truth for dry_run)
   port: 8090
   log_level: INFO
   retention_days: 90
 
 location:
-  lat: 52.09                         # Vervang door globale locatie (bijv. stad/regio)
+  lat: 52.09                         # Replace with approximate location (city/region)
   lon: 5.12
 
 tariffs:
-  eneco_eur_per_gj: 59.31            # 2027 variabel Eneco-tarief (€ 0.2135/kWh_th)
+  eneco_eur_per_gj: 59.31            # Variable district heating tariff (€0.2135/kWh_th)
   fallback_buy_price_eur_kwh: 0.29
 
 venuspilot:
@@ -47,4 +47,4 @@ heating:
     - [-5, 2.5]
     - [-10, 2.0]
   cop_defrost_penalty: 0.3
-  estimated_dual_thermal_kw: 0.9     # Alleen voor indicatieve schatting in CLI report
+  estimated_dual_thermal_kw: 0.9     # Indicative only, used in CLI report estimates

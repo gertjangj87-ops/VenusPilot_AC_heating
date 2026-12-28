@@ -200,7 +200,7 @@ def evaluate(
         remaining_min = max(
             1, math.ceil((active_override.expires_utc - now_utc).total_seconds() / 60.0)
         )
-        reason = f"Handmatige override naar {mode} actief (nog {remaining_min} min)"
+        reason = f"Manual override to {mode} active ({remaining_min} min remaining)"
     else:
         # Step 4: Determine raw_mode (first match wins)
         normalized_home = request.home_state.strip().lower()
@@ -209,33 +209,33 @@ def evaluate(
         if normalized_home not in heating.awake_states:
             raw_mode = "OFF"
             raw_reason_code = "home_not_awake"
-            raw_reason = f"Huisstatus '{request.home_state}' is niet wakker"
+            raw_reason = f"Home state '{request.home_state}' is not awake"
         elif weather.t_out_c > heating.heating_season_max_c:
             raw_mode = "OFF"
             raw_reason_code = "outside_too_warm"
             raw_reason = (
-                f"Buitentemperatuur ({weather.t_out_c:.1f} °C) boven stookgrens "
+                f"Outdoor temperature ({weather.t_out_c:.1f} °C) above heating limit "
                 f"({heating.heating_season_max_c:.1f} °C)"
             )
         elif weather.t_out_c < heating.ac_min_outside_temp_c:
             raw_mode = "OFF"
             raw_reason_code = "frost_cutoff"
             raw_reason = (
-                f"Buitentemperatuur ({weather.t_out_c:.1f} °C) onder airco-ondergrens "
+                f"Outdoor temperature ({weather.t_out_c:.1f} °C) below AC frost cutoff "
                 f"({heating.ac_min_outside_temp_c:.1f} °C)"
             )
         elif price.buy_price_eur_kwh > heating.max_buy_price_eur_kwh:
             raw_mode = "OFF"
             raw_reason_code = "price_too_high"
             raw_reason = (
-                f"Stroomprijs (€ {price.buy_price_eur_kwh:.3f}/kWh) boven maximum "
+                f"Electricity price (€ {price.buy_price_eur_kwh:.3f}/kWh) above maximum "
                 f"(€ {heating.max_buy_price_eur_kwh:.2f}/kWh)"
             )
         elif saving_pct < heating.min_saving_pct:
             raw_mode = "OFF"
             raw_reason_code = "not_economical"
             raw_reason = (
-                f"Besparing ({saving_pct * 100:.0f}%) onder minimum "
+                f"Savings ({saving_pct * 100:.0f}%) below minimum threshold "
                 f"({heating.min_saving_pct * 100:.0f}%)"
             )
         elif prev_mode in (None, "OFF") and (
@@ -244,8 +244,8 @@ def evaluate(
             raw_mode = "OFF"
             raw_reason_code = "no_demand"
             raw_reason = (
-                f"{ref.name} ({ref.temp_c:.1f} °C) is al op temperatuur "
-                f"(doel {ref.target_c:.1f} °C)"
+                f"{ref.name} ({ref.temp_c:.1f} °C) already at target "
+                f"(target {ref.target_c:.1f} °C)"
             )
         elif prev_mode == "DUAL" and (
             ref.temp_c >= ref.target_c + heating.stop_demand_hysteresis_c
@@ -253,8 +253,8 @@ def evaluate(
             raw_mode = "OFF"
             raw_reason_code = "target_reached"
             raw_reason = (
-                f"{ref.name} ({ref.temp_c:.1f} °C) heeft doeltemperatuur "
-                f"({ref.target_c:.1f} °C) bereikt"
+                f"{ref.name} ({ref.temp_c:.1f} °C) reached target temperature "
+                f"({ref.target_c:.1f} °C)"
             )
         elif primary_blocker is not None:
             raw_mode = "OFF"
@@ -262,25 +262,26 @@ def evaluate(
             blocking_room = primary_blocker.name
             if primary_blocker.reason_code == "satellite_sensor_missing":
                 raw_reason = (
-                    f"Actieve satellietkamer '{primary_blocker.name}' mist sensor- of doelwaarde"
+                    f"Active satellite room '{primary_blocker.name}' is missing temperature "
+                    "or target reading"
                 )
             elif primary_blocker.reason_code == "satellite_recovering":
                 raw_reason = (
-                    f"Satellietkamer '{primary_blocker.name}' herstelt nog "
-                    f"(tekort {primary_blocker.deficit:.1f} °C > {recover_threshold:.1f} °C)"
+                    f"Satellite room '{primary_blocker.name}' is still recovering "
+                    f"(deficit {primary_blocker.deficit:.1f} °C > {recover_threshold:.1f} °C)"
                 )
             else:
                 raw_reason = (
-                    f"Satellietkamer '{primary_blocker.name}' loopt "
-                    f"{primary_blocker.deficit:.1f} °C achter "
-                    f"(drempel {heating.max_deficit_c:.1f} °C)"
+                    f"Satellite room '{primary_blocker.name}' lags by "
+                    f"{primary_blocker.deficit:.1f} °C "
+                    f"(threshold {heating.max_deficit_c:.1f} °C)"
                 )
         else:
             raw_mode = "DUAL"
             raw_reason_code = "dual_economical"
             raw_reason = (
-                f"Airco {saving_pct * 100:.0f}% goedkoper dan Eneco; "
-                "alle actieve kamers op temperatuur"
+                f"AC is {saving_pct * 100:.0f}% cheaper than district heating; "
+                "all active rooms on target"
             )
 
         # Step 5: Anti-pendel (Minimum Dwell Time)
@@ -320,8 +321,8 @@ def evaluate(
                 reason_code = "dwell_time_hold"
                 remaining = max(1, math.ceil(min_dwell - elapsed_min))
                 reason = (
-                    f"Stand {prev_mode} vastgehouden i.v.m. minimale looptijd "
-                    f"(nog {remaining} min; gewenst: {raw_mode})"
+                    f"Holding {prev_mode} mode for minimum dwell time "
+                    f"({remaining} min remaining; requested: {raw_mode})"
                 )
             else:
                 mode = raw_mode

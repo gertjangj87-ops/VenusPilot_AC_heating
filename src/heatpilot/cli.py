@@ -120,43 +120,43 @@ def compute_report(
 
 def format_report(summary: dict[str, Any], days: int) -> str:
     lines = [
-        f"HeatPilot-lite Rapport (laatste {days} dagen)",
+        f"HeatPilot-lite Report (last {days} days)",
         "=" * 48,
-        f"Evaluaties        : {summary['row_count']}",
-        f"Gemeten tijd      : {summary['total_hours']:.2f} uur",
-        f"  DUAL            : {summary['dual_hours']:.2f} uur",
-        f"  OFF             : {summary['off_hours']:.2f} uur",
+        f"Evaluations       : {summary['row_count']}",
+        f"Measured time     : {summary['total_hours']:.2f} h",
+        f"  DUAL            : {summary['dual_hours']:.2f} h",
+        f"  OFF             : {summary['off_hours']:.2f} h",
         (
-            f"DUAL aandeel      : {summary['dual_pct_of_demand']:.1f}% "
-            f"van {summary['awake_demand_hours']:.2f} wakkere uren met warmtevraag"
+            f"DUAL share        : {summary['dual_pct_of_demand']:.1f}% "
+            f"of {summary['awake_demand_hours']:.2f} awake hours with heat demand"
         ),
         "",
-        "Uren per reason_code:",
+        "Hours by reason_code:",
     ]
     if summary["hours_by_reason"]:
         for code, hrs in summary["hours_by_reason"].items():
-            lines.append(f"  - {code:<26} {hrs:6.2f} uur")
+            lines.append(f"  - {code:<26} {hrs:6.2f} h")
     else:
-        lines.append("  (geen data)")
+        lines.append("  (no data)")
 
     lines.append("")
-    lines.append("Top blokkerende satellietkamers:")
+    lines.append("Top blocking satellite rooms:")
     if summary["top_blockers"]:
         for b in summary["top_blockers"]:
-            lines.append(f"  - {b['room']:<20} {b['hours']:6.2f} uur ({b['count']}x)")
+            lines.append(f"  - {b['room']:<20} {b['hours']:6.2f} h ({b['count']}x)")
     else:
-        lines.append("  (geen blokkades)")
+        lines.append("  (no blocks)")
 
     lines.extend(
         [
             "",
             (
-                "Indicatief resultaat "
-                f"(o.b.v. {summary['estimated_dual_thermal_kw']:.2f} kW_th in DUAL):"
+                "Indicative savings "
+                f"(assuming {summary['estimated_dual_thermal_kw']:.2f} kW_th in DUAL):"
             ),
-            f"  Bespaard Eneco  : {summary['indicative_saved_gj']:.3f} GJ (indicatief)",
-            f"  Extra airco     : {summary['indicative_extra_ac_kwh']:.2f} kWh (indicatief)",
-            f"  Netto besparing : € {summary['indicative_net_saving_eur']:.2f} (indicatief)",
+            f"  District saved  : {summary['indicative_saved_gj']:.3f} GJ (indicative)",
+            f"  Extra AC power  : {summary['indicative_extra_ac_kwh']:.2f} kWh (indicative)",
+            f"  Net savings     : € {summary['indicative_net_saving_eur']:.2f} (indicative)",
         ]
     )
     return "\n".join(lines)
@@ -167,7 +167,7 @@ async def _cmd_probe_venuspilot(settings: Settings) -> int:
     ok = await adapter.refresh()
     price = adapter.get_current_price()
     print(f"VenusPilot URL     : {settings.venuspilot.base_url}")
-    print(f"Verbinding OK      : {ok}")
+    print(f"Connection OK      : {ok}")
     print(f"Stale              : {price.stale}")
     print(f"buy_price_eur_kwh  : € {price.buy_price_eur_kwh:.5f}/kWh")
     if price.sell_price_eur_kwh is not None:
@@ -184,12 +184,12 @@ async def _cmd_probe_weather(settings: Settings) -> int:
     ok = await adapter.refresh()
     weather = adapter.get_current_weather()
     cop = calculate_cop(weather.t_out_c, weather.rh_pct, settings.heating)
-    print(f"Locatie            : {settings.location.lat}, {settings.location.lon}")
-    print(f"Verbinding OK      : {ok}")
+    print(f"Location           : {settings.location.lat}, {settings.location.lon}")
+    print(f"Connection OK      : {ok}")
     print(f"Stale              : {weather.stale}")
     print(f"t_out_c            : {weather.t_out_c:.1f} °C")
     print(f"rh_pct             : {weather.rh_pct:.1f} %")
-    print(f"Berekende COP      : {cop:.2f}")
+    print(f"Calculated COP     : {cop:.2f}")
     return 0 if ok else 1
 
 
