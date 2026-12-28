@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HeatPilot-lite — Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #171f27;
+      --border: #26323f;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --dual: #10b981;
+      --off: #475569;
+      --price: #38bdf8;
+      --eneco: #f97316;
+      --cop: #f8fafc;
+      --shadow: #7c3aed;
+      --override: #eab308;
+      --danger: #dc2626;
+      --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav { display: flex; gap: 6px; align-items: center; }
+    .nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    .nav a.active { color: #fff; background: #233140; border-color: var(--accent); }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--off);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+    }
+    .badge.DUAL { background: var(--dual); color: #052e16; }
+    .badge.OFF { background: var(--off); color: #fff; }
+    .badge.shadow { background: var(--shadow); color: #fff; }
+    .badge.override-flag { background: var(--override); color: #111; }
+    .badge.danger-flag { background: var(--danger); color: #fff; }
+    .badge.muted { background: #1e293b; color: var(--muted); border: 1px solid var(--border); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 8px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .stat-label { color: var(--muted); font-size: 11px; }
+    .stat-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
+    .stat-val.dual { color: var(--dual); }
+    .stat-val.price { color: var(--price); }
+    .stat-val.eneco { color: var(--eneco); }
+
+    .status-strip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status-strip strong { color: var(--text); font-weight: 600; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .chart-wrap { position: relative; width: 100%; }
+    svg.forecast-svg { width: 100%; height: 220px; display: block; overflow: visible; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    .rooms {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .room {
+      background: rgba(15, 20, 25, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+    }
+    .room.blocked { border-color: var(--danger); }
+    .room-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .room-temp { font-size: 15px; font-weight: 600; }
+    .room-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+    .empty { color: var(--muted); padding: 10px 0; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title">
+        <span>HeatPilot-lite</span>
+        <span id="top-badges" style="display:inline-flex;flex-wrap:wrap;gap:6px;"></span>
+      </div>
+      <div class="nav">
+        <a href="/" class="active">Dashboard</a>
+        <a href="/docs" target="_blank" rel="noopener">API Docs</a>
+        <a href="/health" target="_blank" rel="noopener">Health</a>
+      </div>
+    </div>
+
+    <div id="stats-grid" class="stats"></div>
+    <div id="status-strip" class="status-strip"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Warmtekosten Forecast (Airco vs. Eneco)</div>
+        <div id="forecast-meta" style="font-size:11px;color:var(--muted);"></div>
+      </div>
+      <div id="chart-container" class="chart-wrap"></div>
+      <div class="legend">
+        <div class="legend-item"><span class="dot" style="background:rgba(16,185,129,0.35);"></span><span>Economisch DUAL-venster</span></div>
+        <div class="legend-item"><span class="dot" style="background:rgba(71,85,105,0.4);"></span><span>Niet economisch / buiten bereik</span></div>
+        <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span><span>Airco warmteprijs (€/kWh_th)</span></div>
+        <div class="legend-item"><span class="dot" style="background:#f97316;"></span><span>Eneco benchmark (€/kWh_th)</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Kamers (Referentie &amp; Satellieten)</div>
+      </div>
+      <div id="rooms-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Laatste 24 besluiten</div>
+      </div>
+      <div id="history-box"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const POLL_MS = 30000;
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      let timerId = null;
+
+      function clear(node) {
+        while (node.firstChild) node.removeChild(node.firstChild);
+      }
+
+      function el(tag, className, text) {
+        const n = document.createElement(tag);
+        if (className) n.className = className;
+        if (text !== undefined && text !== null) n.textContent = String(text);
+        return n;
+      }
+
+      function svgEl(tag, attrs) {
+        const n = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+          for (const [k, v] of Object.entries(attrs)) {
+            n.setAttribute(k, String(v));
+          }
+        }
+        return n;
+      }
+
+      function fmtNum(val, decimals, suffix) {
+        if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+        return val.toFixed(decimals) + (suffix || "");
+      }
+
+      function fmtTime(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+
+      function addStat(parent, label, value, valClass) {
+        const box = el("div", "stat");
+        box.appendChild(el("div", "stat-label", label));
+        box.appendChild(el("div", valClass ? "stat-val " + valClass : "stat-val", value));
+        parent.appendChild(box);
+      }
+
+      function renderStatus(data, forecast) {
+        const badges = document.getElementById("top-badges");
+        clear(badges);
+
+        const d = data.last_decision;
+        if (d) {
+          badges.appendChild(el("span", "badge " + d.mode, d.mode));
+        } else {
+          badges.appendChild(el("span", "badge muted", "WACHT OP EVAL"));
+        }
+        if (data.dry_run) {
+          badges.appendChild(el("span", "badge shadow", "SHADOW MODE"));
+        }
+        if (data.override && data.override.active) {
+          badges.appendChild(
+            el(
+              "span",
+              "badge override-flag",
+              "OVERRIDE " + data.override.mode + " tot " + fmtTime(data.override.expires_utc)
+            )
+          );
+        }
+        if (data.stale && data.stale.venuspilot) {
+          badges.appendChild(el("span", "badge danger-flag", "STALE: VenusPilot"));
+        }
+        if (data.stale && data.stale.weather) {
+          badges.appendChild(el("span", "badge danger-flag", "STALE: Weer"));
+        }
+
+        // KPI Stats Strip (use latest decision, or live forecast slot 0 if no eval yet)
+        const stats = document.getElementById("stats-grid");
+        clear(stats);
+        const liveSlot =
+          forecast && Array.isArray(forecast.slots) && forecast.slots.length > 0
+            ? forecast.slots[0]
+            : null;
+        const econ = d && d.economics ? d.economics : liveSlot;
+
+        addStat(stats, "Actuele stand", d ? d.mode : "—", d && d.mode === "DUAL" ? "dual" : "");
+        addStat(stats, "AC doel", d ? fmtNum(d.ac_target_c, 1, " °C") : "—", "");
+        addStat(
+          stats,
+          "Airco warmte",
+          econ ? "€ " + fmtNum(econ.p_heat_ac_eur_kwh, 3, "/kWh") : "—",
+          "price"
+        );
+        addStat(
+          stats,
+          "Eneco warmte",
+          econ ? "€ " + fmtNum(econ.p_heat_eneco_eur_kwh, 3, "/kWh") : "—",
+          "eneco"
+        );
+        addStat(
+          stats,
+          "Besparing",
+          econ ? fmtNum((econ.saving_pct || 0) * 100, 0, "%") : "—",
+          econ && econ.saving_pct >= 0.15 ? "dual" : ""
+        );
+        addStat(stats, "COP (praktijk)", econ ? fmtNum(econ.cop, 2, "") : "—", "");
+        addStat(
+          stats,
+          "Stroomprijs",
+          econ ? "€ " + fmtNum(econ.buy_price_eur_kwh, 3, "/kWh") : "—",
+          ""
+        );
+        addStat(
+          stats,
+          "Buiten / RV",
+          econ ? fmtNum(econ.t_out_c, 1, " °C") + " · " + fmtNum(econ.rh_pct, 0, "%") : "—",
+          ""
+        );
+
+        // Status strip
+        const strip = document.getElementById("status-strip");
+        clear(strip);
+        const left = el("div");
+        if (d) {
+          left.appendChild(document.createTextNode("Reden: "));
+          left.appendChild(el("strong", null, d.reason || d.reason_code));
+          if (d.blocking_room) {
+            left.appendChild(document.createTextNode(" · Blokkerend: "));
+            left.appendChild(el("strong", null, d.blocking_room));
+          }
+        } else {
+          left.appendChild(
+            document.createTextNode(
+              "Nog geen evaluatie ontvangen van thermostaatclient (POST /api/v1/evaluate)."
+            )
+          );
+        }
+        strip.appendChild(left);
+
+        const right = el("div");
+        right.appendChild(
+          document.createTextNode(
+            "Sinds: " + fmtTime(data.mode_since_utc) + " · Laatste eval: " + (d ? fmtTime(d.timestamp_utc) : "—")
+          )
+        );
+        strip.appendChild(right);
+
+        // Rooms
+        const roomsBox = document.getElementById("rooms-box");
+        clear(roomsBox);
+        const rooms = Array.isArray(data.last_rooms) ? data.last_rooms : [];
+        if (rooms.length === 0) {
+          roomsBox.appendChild(el("div", "empty", "Nog geen kamerdata ontvangen."));
+        } else {
+          const grid = el("div", "rooms");
+          for (const r of rooms) {
+            const card = el("div", r.blocked ? "room blocked" : "room");
+            const top = el("div", "room-top");
+            top.appendChild(el("span", null, r.name + (r.is_reference ? " (ref)" : "")));
+            const statusText = r.blocked ? "geblokkeerd" : (r.active ? "actief" : "inactief");
+            const badgeCls = r.blocked
+              ? "badge danger-flag"
+              : (r.active ? "badge DUAL" : "badge muted");
+            top.appendChild(el("span", badgeCls, statusText));
+            card.appendChild(top);
+
+            card.appendChild(
+              el("div", "room-temp", fmtNum(r.temp_c, 1, " °C") + " / " + fmtNum(r.target_c, 1, " °C"))
+            );
+            const defText =
+              typeof r.deficit_c === "number" ? "Tekort: " + fmtNum(r.deficit_c, 1, " °C") : "Tekort: —";
+            card.appendChild(el("div", "room-meta", defText));
+            grid.appendChild(card);
+          }
+          roomsBox.appendChild(grid);
+        }
+
+        // History table
+        const histBox = document.getElementById("history-box");
+        clear(histBox);
+        const hist = Array.isArray(data.recent_decisions) ? data.recent_decisions : [];
+        if (hist.length === 0) {
+          histBox.appendChild(el("div", "empty", "Nog geen besluiten gelogd."));
+        } else {
+          const table = el("table");
+          const thead = el("thead");
+          const htr = el("tr");
+          for (const col of ["Tijd", "Stand", "Reason code", "Blokkerend", "Besparing"]) {
+            htr.appendChild(el("th", null, col));
+          }
+          thead.appendChild(htr);
+          table.appendChild(thead);
+
+          const tbody = el("tbody");
+          for (const row of hist) {
+            const tr = el("tr");
+            tr.appendChild(el("td", null, fmtTime(row.timestamp_utc)));
+            const mTd = el("td");
+            mTd.appendChild(el("span", "badge " + row.mode, row.mode));
+            tr.appendChild(mTd);
+            tr.appendChild(el("td", null, row.reason_code));
+            tr.appendChild(el("td", null, row.blocking_room || "—"));
+            tr.appendChild(el("td", null, fmtNum((row.saving_pct || 0) * 100, 0, "%")));
+            tbody.appendChild(tr);
+          }
+          table.appendChild(tbody);
+          histBox.appendChild(table);
+        }
+      }
+
+      function renderForecastChart(forecast) {
+        const container = document.getElementById("chart-container");
+        const meta = document.getElementById("forecast-meta");
+        clear(container);
+
+        const slots = forecast && Array.isArray(forecast.slots) ? forecast.slots : [];
+        if (slots.length < 2) {
+          meta.textContent = "Geen VenusPilot-slots in cache";
+          container.appendChild(el("div", "empty", "Wacht op eerste VenusPilot- & Open-Meteo-poll."));
+          return;
+        }
+
+        const econCount = slots.filter(function (s) { return s.economical; }).length;
+        meta.textContent =
+          slots.length + " kwartieren (" + Math.round((econCount / slots.length) * 100) + "% economisch)";
+
+        const W = 900;
+        const H = 220;
+        const padL = 46;
+        const padR = 14;
+        const padT = 14;
+        const padB = 26;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const enecoPrice = Number(forecast.p_heat_eneco_eur_kwh) || 0.214;
+        let maxPrice = enecoPrice * 1.2;
+        let minPrice = 0;
+        for (const s of slots) {
+          if (s.p_heat_ac_eur_kwh > maxPrice) maxPrice = s.p_heat_ac_eur_kwh * 1.1;
+          if (s.p_heat_ac_eur_kwh < minPrice) minPrice = s.p_heat_ac_eur_kwh;
+        }
+        const span = Math.max(0.05, maxPrice - minPrice);
+
+        function yOf(price) {
+          return padT + plotH - ((price - minPrice) / span) * plotH;
+        }
+
+        const svg = svgEl("svg", {
+          class: "forecast-svg",
+          viewBox: "0 0 " + W + " " + H,
+          preserveAspectRatio: "none"
+        });
+
+        // Horizontal grid lines + Y labels
+        const steps = 4;
+        for (let i = 0; i <= steps; i++) {
+          const val = minPrice + (span * i) / steps;
+          const y = yOf(val);
+          svg.appendChild(
+            svgEl("line", {
+              x1: padL, y1: y, x2: W - padR, y2: y,
+              stroke: "#26323f", "stroke-width": 1
+            })
+          );
+          const lbl = svgEl("text", {
+            x: padL - 6, y: y + 4,
+            fill: "#8b9bb0", "font-size": 10, "text-anchor": "end"
+          });
+          lbl.textContent = "€" + val.toFixed(2);
+          svg.appendChild(lbl);
+        }
+
+        // Background bars per slot
+        const barW = plotW / slots.length;
+        const pts = [];
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          const x = padL + i * barW;
+          const yAc = yOf(s.p_heat_ac_eur_kwh);
+          pts.push((x + barW / 2).toFixed(1) + "," + yAc.toFixed(1));
+
+          const rect = svgEl("rect", {
+            x: x.toFixed(1),
+            y: padT,
+            width: Math.max(1, barW - 0.5).toFixed(1),
+            height: plotH,
+            fill: s.economical ? "rgba(16, 185, 129, 0.22)" : "rgba(71, 85, 105, 0.22)"
+          });
+          const tip = svgEl("title");
+          tip.textContent =
+            fmtTime(s.start_utc) +
+            " | AC: €" + s.p_heat_ac_eur_kwh.toFixed(3) + "/kWh_th" +
+            " | Eneco: €" + enecoPrice.toFixed(3) +
+            " | Buy: €" + s.buy_price_eur_kwh.toFixed(3) +
+            " | T_out: " + s.t_out_c.toFixed(1) + "°C" +
+            " | COP: " + s.cop.toFixed(2) +
+            " | Besparing: " + Math.round(s.saving_pct * 100) + "%";
+          rect.appendChild(tip);
+          svg.appendChild(rect);
+
+          // Time tick every 3 hours (12 quarters)
+          if (i % 12 === 0) {
+            const tLbl = svgEl("text", {
+              x: (x + 2).toFixed(1),
+              y: H - 6,
+              fill: "#8b9bb0",
+              "font-size": 10
+            });
+            tLbl.textContent = fmtTime(s.start_utc);
+            svg.appendChild(tLbl);
+          }
+        }
+
+        // Eneco horizontal dashed reference line
+        const yEneco = yOf(enecoPrice);
+        svg.appendChild(
+          svgEl("line", {
+            x1: padL, y1: yEneco.toFixed(1), x2: W - padR, y2: yEneco.toFixed(1),
+            stroke: "#f97316", "stroke-width": 1.8, "stroke-dasharray": "6,4"
+          })
+        );
+
+        // AC heat price polyline
+        svg.appendChild(
+          svgEl("polyline", {
+            points: pts.join(" "),
+            fill: "none",
+            stroke: "#38bdf8",
+            "stroke-width": 2.2,
+            "stroke-linejoin": "round"
+          })
+        );
+
+        container.appendChild(svg);
+      }
+
+      async function refreshAll() {
+        if (document.hidden) return;
+        try {
+          const [stResp, fcResp] = await Promise.all([
+            fetch("/api/v1/status", { cache: "no-store" }),
+            fetch("/api/v1/forecast", { cache: "no-store" })
+          ]);
+          const statusData = stResp.ok ? await stResp.json() : null;
+          const forecastData = fcResp.ok ? await fcResp.json() : null;
+          if (statusData) renderStatus(statusData, forecastData);
+          if (forecastData) renderForecastChart(forecastData);
+        } catch (_err) {
+          // Retain current display on transient network errors
+        }
+      }
+
+      function startPolling() {
+        stopPolling();
+        refreshAll();
+        timerId = window.setInterval(refreshAll, POLL_MS);
+      }
+
+      function stopPolling() {
+        if (timerId !== null) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) stopPolling();
+        else startPolling();
+      });
+
+      startPolling();
+    })();
+  </script>
+</body>
+</html>

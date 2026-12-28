@@ -1,3 +1,50 @@
-# Copy to config/config.yaml and customize (config/config.yaml is git-ignored)
-dry_run: true
-timezone: Europe/Amsterdam
+app:
+  dry_run: true                      # Altijd in Shadow Mode starten (enige waarheid voor dry_run)
+  port: 8090
+  log_level: INFO
+  retention_days: 90
+
+location:
+  lat: 52.09                         # Vervang door globale locatie (bijv. stad/regio)
+  lon: 5.12
+
+tariffs:
+  eneco_eur_per_gj: 59.31            # 2027 variabel Eneco-tarief (€ 0.2135/kWh_th)
+  fallback_buy_price_eur_kwh: 0.29
+
+venuspilot:
+  base_url: http://192.168.1.62:8080
+  timeout_s: 5
+  poll_interval_s: 900
+
+weather:
+  timeout_s: 10
+  poll_interval_s: 3600
+  fallback_outside_temp_c: 5.0
+  fallback_rh_pct: 80.0
+
+heating:
+  awake_states: ["wakker", "home", "awake"]
+  heating_season_max_c: 17.0
+  ac_min_outside_temp_c: -8.0
+  max_buy_price_eur_kwh: 0.50
+  ac_wear_buffer_eur_kwh: 0.01
+  min_saving_pct: 0.15
+  ac_target_offset_c: -1.0
+  ac_fan_mode: "quiet"
+  start_demand_hysteresis_c: 0.2
+  stop_demand_hysteresis_c: 0.0
+  min_active_target_c: 16.5
+  max_deficit_c: 0.8
+  recovery_hysteresis_c: 0.3
+  emergency_deficit_margin_c: 0.4
+  min_dwell_dual_minutes: 30
+  min_dwell_off_minutes: 15
+  cop_curve:
+    - [12, 4.0]
+    - [7, 3.5]
+    - [2, 3.0]
+    - [-5, 2.5]
+    - [-10, 2.0]
+  cop_defrost_penalty: 0.3
+  estimated_dual_thermal_kw: 0.9     # Alleen voor indicatieve schatting in CLI report
