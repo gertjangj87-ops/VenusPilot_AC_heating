@@ -41,4 +41,4 @@ jobs:
         run: PYTHONPATH=src pytest -v
 
       - name: Verify CLI --version
-        run: PYTHONPATH=src python -m venuspilot_ac_heating.cli --version
+        run: PYTHONPATH=src python -m heatpilot.cli --version

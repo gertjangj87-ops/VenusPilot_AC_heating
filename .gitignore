@@ -17,6 +17,7 @@ htmlcov/
 
 # Local secrets, runtime config, and persistent data (safe across git checkout/rollback)
 .env
+!.env.example
 config/config.yaml
 data/
 
